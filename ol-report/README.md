@@ -4,6 +4,8 @@
 
 **Result:** knowing when to stop training mattered more than any optimizer, penalty or extra search.
 
+**Contents:** [Question](#question) · [Data](#data-and-starting-point) · [Hypotheses](#hypotheses) · [Design](#experiment-design) · [Search](#1-last-layer-search) · [Optimizers](#2-optimizers) · [Regularizers](#3-regularizers) · [Combined](#4-combined-setup) · [Verdict](#verdict-on-the-hypotheses) · [Limitations](#limitations)
+
 ## Question
 
 Take the PyTorch network from the [supervised study](../sl-report/README.md) (two hidden layers of 30, 1,745 weights). Keep the data and architecture fixed. Which training choices change validation loss, test Macro-F1, stability and compute?
@@ -27,9 +29,13 @@ Same 20,000-row sample and test set, with the training part split into 12,800 ro
 - **Stability:** five seeds for optimizer and regularizer runs.
 - **Accounting:** gradient evaluations, function evaluations and wall-clock time are reported separately.
 
-## Results
+## Findings
 
-### Last-layer search
+### 1. Last-layer search
+
+![Best validation loss against function evaluations for the three search methods](figures/fig_random_optimzation_curve.png)
+
+All three start at 1.1230 and find little: the largest drop is about 0.004. Simulated annealing ends lowest and is still falling at the budget limit. The genetic algorithm spends evaluations building a population and trails throughout.
 
 | Method | Best validation loss | Test Macro-F1 |
 |---|---|---|
@@ -40,7 +46,15 @@ Same 20,000-row sample and test set, with the training part split into 12,800 ro
 
 The method with the best loss had the **worst** test score. Lower cross-entropy did not transfer to the metric that matters.
 
-### Optimizers
+### 2. Optimizers
+
+![Validation loss against gradient evaluations for seven optimizers](figures/fig_optimizer_bands.png)
+
+Every optimizer drops quickly, then validation loss turns upward. Momentum and Nesterov climb far more than the rest. On the seed where both crossed the target, Adam took 1,390 steps and SGD 1,660, far from the expected halving.
+
+![Median wall-clock time per optimizer](figures/fig_optimizer_wall_clock_median.png)
+
+Cost per 10,000 steps is similar for all seven, so faster early progress did not mean a faster full run. Timings vary between runs; the table below gives the reported figures.
 
 | Optimizer | Median validation loss at 10,000 steps | Test Macro-F1 | Median time (s) |
 |---|---|---|---|
@@ -54,11 +68,27 @@ The method with the best loss had the **worst** test score. Lower cross-entropy 
 
 Test scores use the best-validation checkpoint from seed 202609.
 
-![Validation loss against gradient evaluations for seven optimizers](figures/optimizer_loss_curves.png)
+#### How sensitive is Adam to its settings?
 
-Loss turns upward after the early drop for every optimizer, most sharply with momentum. On the seed where both crossed the target, Adam took 1,390 steps and SGD 1,660, far from the expected halving.
+![Adam validation loss by learning rate and beta1](figures/fig_adam_heatmap_b1.png)
 
-### Regularizers
+![Adam validation loss by learning rate and beta2](figures/fig_adam_heatmap_b2.png)
+
+The learning rate matters most: 0.1 is clearly worse, while 0.0001 to 0.01 stay within about 0.01 of the chosen cell (red box). Once the learning rate is sensible, β1 and β2 move the loss by less than 0.01. These grids use one seed.
+
+### 3. Regularizers
+
+![Median validation Macro-F1 by regularizer](figures/fig_regularization_val_median.png)
+
+Early stopping (red) leads with the tightest spread. Adding L2 (orange) is within that spread. Heavy dropout (0.5) and strong L2 (0.01) underfit badly.
+
+![Validation Macro-F1 and loss along training for the main setups](figures/fig_regularization_training_path.png)
+
+Stars mark where early stopping restored the model. Without it, loss climbs again after the early minimum. Dropout 0.1 holds the lowest loss to the end but still ranks behind early stopping on Macro-F1.
+
+![Test scores and per-grade recall for the leading setups](figures/fig_regularization_winner_metrics.png)
+
+Against training to a fixed budget, early stopping lifts all three test scores. Per grade, it trades: recall rises for grades 1, 3 and 5 and falls for grade 2.
 
 | Setup | Median validation Macro-F1 | Test Macro-F1 | Steps | Time (s) |
 |---|---|---|---|---|
@@ -67,9 +97,13 @@ Loss turns upward after the early drop for every optimizer, most sharply with mo
 | Early stopping + L2 | 0.462 | 0.448 | 2,500 | 2.53 |
 | Four penalties stacked | 0.453 | 0.429 | 10,000 | 11.12 |
 
-![Median validation Macro-F1 by regularizer](figures/regularizer_comparison.png)
+### 4. Combined setup
 
-Heavy dropout (0.5) underfit badly. Adding a short annealing stage to the best setup moved test Macro-F1 by less than 0.0001.
+The best regularized setup, followed by a short annealing search on the last layer.
+
+![Best validation loss during the final search stage, one line per seed](figures/fig_integrated_across_seed_function_eval.png)
+
+The final stage lowers loss by at most 0.002 on any seed, in 50 evaluations. Test Macro-F1 moved by less than 0.0001. Differences between seeds are larger than anything the search added.
 
 ## Verdict on the hypotheses
 

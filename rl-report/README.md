@@ -4,6 +4,8 @@
 
 **Result:** planners with a transition model beat sample-based learners on CartPole, and averages over five seeds hid an important outlier.
 
+**Contents:** [Question](#question) · [Environments](#exploring-the-environments) · [Hypotheses](#hypotheses) · [Design](#experiment-design) · [Planning](#1-planning) · [Learning](#2-learning-from-samples) · [Deep Q-networks](#3-deep-q-networks) · [Results](#results) · [Verdict](#verdict-on-the-hypotheses)
+
 ## Question
 
 How do value iteration and policy iteration (which plan from a model) compare with SARSA and Q-learning (which learn from experience), on a small card game and a continuous balancing task?
@@ -36,27 +38,61 @@ A random policy visits only 21% of the coarse states and 15% of the fine ones. B
 
 ## Findings
 
-### Planning
+### 1. Planning
 
-Both planners chose identical actions in every state. The Blackjack policy matches the well-known hit or stick strategy (blue is stick, red is hit, dealer 1 is an ace).
+![Convergence of value iteration and policy iteration](figures/fig_p2_bj_cp_convergence_panels.png)
 
-![Blackjack policies from value iteration and policy iteration](figures/blackjack_policy.png)
+Blackjack converges in 7 value-iteration sweeps or 3 policy-iteration steps. Coarse CartPole needs 708 and 8, because a long balancing return takes many backups to propagate.
 
-Policy iteration used far fewer outer steps but more time on CartPole, because each step includes a full policy evaluation: 2.02s vs 0.26s on the coarse grid. The finer grid lifted performance from 223 to 306 steps.
+| Model | Value iteration | Policy iteration |
+|---|---|---|
+| Blackjack | 7 sweeps, 0.001s | 3 outer steps, 0.002s |
+| CartPole coarse | 708 sweeps, 0.26s | 8 outer steps, 2.02s |
+| CartPole fine | 823 sweeps, 1.70s | 7 outer steps, 7.18s |
 
-![CartPole episode length for the planners](figures/cartpole_planner_length.png)
+**Fewer iterations is not less compute.** Each policy-iteration step hides a full policy evaluation.
+
+![Blackjack policies from value iteration and policy iteration](figures/fig_p2_bj_policy_heatmap.png)
+
+Both planners choose identical actions in every state, matching the well-known hit or stick strategy (blue is stick, red is hit, dealer 1 is an ace).
+
+![CartPole episode length for the planners](figures/fig_p2_cp_mean_epsiode_length.png)
+
+The finer grid lifts performance from 223 to 306 steps, against a random floor of 22.
 
 Tightening the tolerance added compute without changing a single action. Changing the discount from 0.99 to 0.95 did change CartPole actions.
 
-### Learning from samples
+### 2. Learning from samples
 
-![Learning curves for SARSA and Q-learning](figures/learning_curves.png)
+The dash-dot "sample-efficiency level" in these charts is halfway between the random floor and the planner.
 
-Training curves and final performance measure different things: on coarse CartPole, performance while still exploring was well above the frozen greedy policy.
+![Training return and length for SARSA and Q-learning](figures/fig_p3_bj_cp_training_return_curves.png)
 
-### Deep Q-networks
+All learners climb off the random floor and cross the halfway level. None has flattened on Blackjack by the end of the budget.
 
-![Vanilla and Double DQN training length and loss](figures/dqn_vs_double_dqn.png)
+![Temporal-difference error during training](figures/fig_p3_bj_cp_mean_td_curves.png)
+
+Blackjack error flattens near 0.57 while return is still improving, as expected with random ±1 payoffs. CartPole error rises as episodes lengthen, then falls, but stays well above zero.
+
+![Learned Blackjack policies compared with value iteration](figures/fig_p3_bj_sample_efficiency_policy_heatmap.png)
+
+The learners recover the shape of the optimal policy and disagree mainly along the boundary: SARSA on 36 of 280 states, Q-learning on 31 (seed 202609).
+
+![Final CartPole episode length by seed](figures/fig_p3_cp_greedy_length_comparsion.png)
+
+The dots are individual seeds. **Fine Q-learning's 211 is not typical:** one seed reached the 500-step cap in every episode, and the other four averaged 139.
+
+![Sensitivity to step size and minimum exploration](figures/fig_p3_bj_cp_sensitivity_bars.png)
+
+A larger step size (0.5) moves Blackjack further from the planner. A lower exploration floor (0.01) raises coarse CartPole averages, but partly through episodes that hit the cap.
+
+Training curves and final performance also measure different things: on coarse CartPole, performance while still exploring was well above the frozen greedy policy.
+
+### 3. Deep Q-networks
+
+![Vanilla and Double DQN training length and loss](figures/fig_p4_dqn_curves_comparsion.png)
+
+Vanilla DQN crosses the halfway level and then falls back. Loss keeps rising after the first 50 episodes while length stops improving, which points to unstable learning at this budget. Double DQN was more consistent across seeds but shorter on average.
 
 ## Results
 
@@ -80,10 +116,6 @@ Training curves and final performance measure different things: on coarse CartPo
 | SARSA | Coarse | 119.7 | 28.9 |
 | Double DQN | Continuous | 115.1 | 13.7 |
 | Q-learning | Coarse | 94.5 | 20.0 |
-
-**The 211 is not typical.** One seed reached the 500-step cap in every evaluation episode; the other four averaged 139. The standard deviation shows it, the mean alone would not.
-
-Double DQN was more consistent across seeds than vanilla DQN, but shorter on average.
 
 ## Verdict on the hypotheses
 
