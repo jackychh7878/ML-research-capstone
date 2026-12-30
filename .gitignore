@@ -1,0 +1,9 @@
+# Kept on this machine only (academic integrity, see README)
+*/src/*.ipynb
+data/feature_codebook.csv
+data/sampling_set_*.csv
+
+.idea/
+.ipynb_checkpoints/
+__pycache__/
+.DS_Store
